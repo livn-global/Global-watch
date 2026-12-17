@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Global Prayer Watch — Seven Spheres of Influence (17 Dec 2026)</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Cinzel & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Reliable Pinned CDNs: D3.js v7 & TopoJSON Client v3 -->
+  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+
+  <style>
+    :root {
+      --bg-deep: #160521;
+      --bg-mid: #260736;
+      --ocean-top: #3e1f68;
+      --ocean-bottom: #210d3d;
+      --land-plum: #2c1347;
+      --land-hover: #3a1a5d;
+      --gold: #d4af37;
+      --gold-bright: #f5c84c;
+      --border-gold-muted: rgba(212, 175, 55, 0.38);
+      --lavender: #d1bee8;
+      --prayed-emerald: #6ee7b7;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #f6f1fc;
+      background: radial-gradient(circle at 50% 40%, var(--bg-mid) 0%, var(--bg-deep) 80%);
+      user-select: none;
+    }
+
+    .font-regal {
+      font-family: 'Cinzel', Georgia, serif;
+    }
+
+    /* Glassmorphic royal purple surfaces */
+    .glass-purple {
+      background: rgba(28, 9, 48, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(245, 200, 76, 0.35);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(245, 200, 76, 0.14);
+    }
+
+    .glass-purple-strong {
+      background: rgba(22, 7, 38, 0.92);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(245, 200, 76, 0.42);
+      box-shadow: 0 14px 48px rgba(0, 0, 0, 0.68);
+    }
+
+    /* Full-viewport SVG canvas */
+    #map-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #map-canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Landmasses */
+    .land-path {
+      fill: var(--land-plum);
+      stroke: var(--border-gold-muted);
+      stroke-width: 0.55px;
+      transition: fill 0.22s ease, stroke 0.22s ease, opacity 0.22s ease;
+    }
+
+    .land-path:hover {
+      fill: var(--land-hover);
+    }
+
+    .land-path.priority {
+      fill: url(#goldFill);
+      stroke: var(--gold-bright);
+      stroke-width: 0.95px;
+      cursor: pointer;
+      filter: drop-shadow(0 0 7px rgba(245, 200, 76, 0.55));
+    }
+
+    .land-path.priority:hover {
+      fill: #fbe082;
+      filter: drop-shadow(0 0 15px rgba(245, 200, 76, 0.92));
+    }
+
+    .land-path.priority.dimmed {
+      fill: #3c2159;
+      stroke: rgba(212, 175, 55, 0.22);
+      filter: none;
+      opacity: 0.48;
+    }
+
+    .land-path.priority.selected {
+      fill: #fff0ad;
+      stroke: #ffffff;
+      stroke-width: 1.5px;
+      filter: drop-shadow(0 0 18px rgba(255, 240, 173, 0.98));
+    }
+
+    .land-path.priority.prayed {
+      stroke: var(--prayed-emerald);
+      stroke-width: 1.25px;
+    }
+
+    /* Pulsing metallic gold markers */
+    @keyframes pinPulse {
+      0% { transform: scale(0.75); opacity: 0.95; }
+      100% { transform: scale(2.9); opacity: 0; }
+    }
+
+    .pin-pulse {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pinPulse 2.3s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+      pointer-events: none;
+    }
+
+    .pin-group {
+      cursor: pointer;
+      transition: opacity 0.22s ease;
+    }
+
+    .pin-group.dimmed {
+      opacity: 0.16;
+      pointer-events: none;
+    }
+
+    /* Scrollbars */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    .gold-scroll::-webkit-scrollbar { width: 6px; }
+    .gold-scroll::-webkit-scrollbar-track { background: rgba(18, 5, 28, 0.55); }
+    .gold-scroll::-webkit-scrollbar-thumb { background: rgba(245, 200, 76, 0.45); border-radius: 9999px; }
+    .gold-scroll::-webkit-scrollbar-thumb:hover { background: rgba(245, 200, 76, 0.8); }
+
+    /* Slide-over drawer (right panel on desktop, bottom sheet on mobile) */
+    #detail-drawer {
+      transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+      transform: translateX(112%);
+      opacity: 0;
+      pointer-events: none;
+    }
+    #detail-drawer.open {
+      transform: translateX(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    @media (max-width: 768px) {
+      #detail-drawer {
+        top: auto !important;
+        right: 0 !important;
+        left: 0 !important;
+        bottom: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        height: 74vh !important;
+        border-radius: 1.25rem 1.25rem 0 0 !important;
+        transform: translateY(112%);
+      }
+      #detail-drawer.open {
+        transform: translateY(0);
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- FULL-VIEWPORT INTERACTIVE MAP / 3D GLOBE CANVAS -->
+  <div id="map-canvas" aria-label="Interactive Global Prayer Watch World Map and 3D Earth"></div>
+
+  <!-- CENTERED LOADING / ERROR OVERLAY -->
+  <div id="status-overlay" class="fixed inset-0 z-10 flex items-center justify-center bg-[#160521]/45 backdrop-blur-[2px]">
+    <div id="loading-box" class="glass-purple flex items-center gap-3 rounded-2xl px-5 py-3.5 text-sm font-medium text-[#f5c84c]">
+      <div class="h-5 w-5 animate-spin rounded-full border-2 border-[#f5c84c] border-t-transparent"></div>
+      <span>Loading Interactive World Map...</span>
+    </div>
+    <div id="error-box" class="glass-purple-strong hidden max-w-sm rounded-2xl p-6 text-center">
+      <h2 class="font-regal text-base font-bold text-[#f5c84c]">Map Unavailable</h2>
+      <p id="error-message" class="mt-2 text-xs leading-relaxed text-[#e6d8f8]">
+        Unable to load world map geometry. Please check your internet connection and try again.
+      </p>
+      <button id="btn-retry-map" type="button" class="mt-4 rounded-xl bg-gradient-to-r from-[#d4af37] to-[#f5c84c] px-4 py-2 text-xs font-bold text-[#160521] transition hover:brightness-110">
+        Retry Loading Map
+      </button>
+    </div>
+  </div>
+
+  <!-- HOVER TOOLTIP -->
+  <div id="hover-tooltip" class="pointer-events-none fixed z-40 hidden -translate-x-1/2 -translate-y-[calc(100%+14px)] rounded-xl border border-[#f5c84c]/75 bg-[#160521]/95 px-3.5 py-2 shadow-2xl backdrop-blur-md">
+    <div id="tt-name" class="font-regal text-xs font-bold tracking-wide text-[#f5c84c]"></div>
+    <div id="tt-spheres" class="mt-0.5 text-[10px] text-[#e0d1f5]"></div>
+    <div class="mt-1 text-[10px] font-semibold uppercase tracking-widest text-[#d4af37]">Click for 17 Dec briefing</div>
+  </div>
+
+  <!-- UNIFIED NON-OVERLAPPING RESPONSIVE HEADER -->
+  <header class="pointer-events-none fixed left-0 right-0 top-0 z-30 w-full">
+    <div class="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-3 sm:px-5">
+
+      <!-- Left: Title Badge -->
+      <div class="glass-purple pointer-events-auto order-1 flex shrink-0 items-center gap-2.5 rounded-2xl px-3 py-2 sm:px-4">
+        <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#f5c84c]/55 bg-[#2e114f]">
+          <svg class="h-4 w-4 text-[#f5c84c]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <circle cx="12" cy="12" r="9.5"></circle>
+            <path d="M2.5 12h19"></path>
+            <path d="M12 2.5a15.3 15.3 0 0 1 4 9.5 15.3 15.3 0 0 1-4 9.5 15.3 15.3 0 0 1-4-9.5 15.3 15.3 0 0 1 4-9.5z"></path>
+          </svg>
+        </div>
+        <div class="whitespace-nowrap">
+          <h1 class="font-regal text-xs font-bold tracking-wider text-[#f5c84c] sm:text-sm md:text-[15px]">
+            GLOBAL PRAYER WATCH
+          </h1>
+          <p class="text-[10px] tracking-wide text-[#d1bee8] sm:text-[11px]">
+            Seven Spheres &bull; 17 Dec 2026
+          </p>
+        </div>
+      </div>
+
+      <!-- Center (Row 2 on mobile): Flat Map / 3D Globe Toggle -->
+      <div class="pointer-events-auto order-3 flex w-full shrink-0 items-center justify-center gap-2 md:order-2 md:w-auto">
+        <div class="glass-purple flex items-center rounded-xl p-1" role="group" aria-label="Map projection toggle">
+          <button id="btn-flat-map" type="button" class="rounded-lg bg-gradient-to-r from-[#d4af37] to-[#f5c84c] px-3 py-1.5 text-[11px] font-bold text-[#160521] transition">
+            Flat Map
+          </button>
+          <button id="btn-globe" type="button" class="rounded-lg px-3 py-1.5 text-[11px] font-semibold text-[#e7dbf7] transition hover:text-[#f5c84c]">
+            3D Globe
+          </button>
+        </div>
+
+        <button id="btn-autorotate" type="button" title="Toggle auto-rotation" class="glass-purple hidden items-center gap-1.5 rounded-xl px-2.5 py-2 text-[11px] font-semibold text-[#f5c84c] transition hover:bg-[#3a1761]">
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
+            <polyline points="21 3 21 9 15 9"></polyline>
+          </svg>
+          <span id="autorotate-label">Pause</span>
+        </button>
+      </div>
+
+      <!-- Right: Weekly Rhythm + Prayed Counter -->
+      <div class="pointer-events-auto order-2 flex shrink-0 items-center gap-2 md:order-3">
+        <button id="btn-rhythm" type="button" title="Weekly Prayer Rhythm" class="glass-purple flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-semibold text-[#f5c84c] transition hover:bg-[#3a1761]">
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+          </svg>
+          <span class="hidden sm:inline">Weekly Rhythm</span>
+        </button>
+
+        <div class="glass-purple flex items-center gap-2 rounded-xl px-3 py-2 whitespace-nowrap" title="Priority nations marked as prayed">
+          <span class="h-2 w-2 shrink-0 rounded-full bg-[#6ee7b7] shadow-[0_0_8px_#6ee7b7]"></span>
+          <span id="progress-text" class="text-[11px] font-bold text-[#6ee7b7]">0 / 10 Prayed</span>
+        </div>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- FLOATING BOTTOM-CENTER: SPHERE FILTER PILL BAR -->
+  <nav aria-label="Filter by Sphere of Influence" class="fixed bottom-12 left-1/2 z-20 w-[96vw] max-w-4xl -translate-x-1/2 sm:bottom-5">
+    <div id="sphere-pills" class="glass-purple no-scrollbar flex items-center justify-start gap-1.5 overflow-x-auto rounded-full px-2.5 py-2 md:justify-center">
+      <!-- Populated by JS -->
+    </div>
+  </nav>
+
+  <!-- SUBTLE BOTTOM-LEFT: SOURCE CITATION BAR -->
+  <div class="glass-purple pointer-events-none fixed bottom-2.5 left-3 z-20 hidden max-w-[42vw] truncate rounded-xl px-3 py-1.5 text-[10px] text-[#d1bee8] lg:block" title="Sources: Global Watch (17 Dec 2026); Al Jazeera; UN OCHA; HRW; Critical Threats; CSW; Korea Future.">
+    Sources: Global Watch (17 Dec 2026); Al Jazeera; UN OCHA; HRW; Critical Threats; CSW; Korea Future.
+  </div>
+
+  <!-- FLOATING BOTTOM-RIGHT: ZOOM CONTROLS -->
+  <div class="fixed bottom-28 right-3 z-20 flex flex-col gap-1.5 sm:bottom-5 sm:right-5">
+    <button id="zoom-in" type="button" title="Zoom In" class="glass-purple flex h-9 w-9 items-center justify-center rounded-xl text-base font-bold text-[#f5c84c] transition hover:bg-[#3a1761]">+</button>
+    <button id="zoom-out" type="button" title="Zoom Out" class="glass-purple flex h-9 w-9 items-center justify-center rounded-xl text-base font-bold text-[#f5c84c] transition hover:bg-[#3a1761]">&minus;</button>
+    <button id="zoom-reset" type="button" title="Reset View" class="glass-purple flex h-9 w-9 items-center justify-center rounded-xl text-[#f5c84c] transition hover:bg-[#3a1761]">
+      <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+        <path d="M3 3v5h5"></path>
+      </svg>
+    </button>
+  </div>
+
+  <!-- SLIDE-OVER RIGHT BRIEFING DRAWER (BOTTOM SHEET ON MOBILE) -->
+  <aside id="detail-drawer" class="glass-purple-strong fixed bottom-4 right-4 top-20 z-30 flex w-[390px] max-w-[94vw] flex-col overflow-hidden rounded-2xl" aria-hidden="true">
+    <div id="drawer-content" class="flex h-full flex-col">
+      <!-- Populated dynamically -->
+    </div>
+  </aside>
+
+  <!-- WEEKLY RHYTHM MODAL -->
+  <div id="rhythm-modal" class="fixed inset-0 z-50 hidden items-start justify-center bg-black/60 px-4 pb-4 pt-28 backdrop-blur-sm md:items-center md:pt-16">
+    <div class="glass-purple-strong w-full max-w-lg overflow-hidden rounded-2xl">
+      <div class="flex items-center justify-between border-b border-[#f5c84c]/30 px-5 py-4">
+        <div>
+          <h2 class="font-regal text-base font-bold tracking-wide text-[#f5c84c]">Weekly Prayer Rhythm</h2>
+          <p class="text-xs text-[#d1bee8]">Seven Spheres of Influence — Daily Intercession Focus</p>
+        </div>
+        <button id="close-rhythm" type="button" aria-label="Close modal" class="flex h-8 w-8 items-center justify-center rounded-lg border border-[#f5c84c]/35 text-lg text-[#f5c84c] transition hover:bg-[#3a1761]">
+          &times;
+        </button>
+      </div>
+      <div class="p-4">
+        <div id="rhythm-grid" class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <!-- Populated by JS -->
+        </div>
+        <p class="mt-4 text-center text-[11px] text-[#d1bee8]">
+          Select a day to filter its Sphere of Influence across the map.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* =====================================================================
+         DATA: Seven Spheres & Exact 17 December 2026 Priority Nations
+         ===================================================================== */
+      var SPHERES = [
+        { id: 'All', label: 'All' },
+        { id: 'Government', label: 'Government', day: 'Monday' },
+        { id: 'Family', label: 'Family', day: 'Tuesday' },
+        { id: 'Religion', label: 'Religion', day: 'Wednesday' },
+        { id: 'Education', label: 'Education', day: 'Thursday' },
+        { id: 'Media', label: 'Media', day: 'Friday' },
+        { id: 'Arts & Entertainment', label: 'Arts & Entertainment', day: 'Saturday' },
+        { id: 'Business & Economy', label: 'Business & Economy', day: 'Sunday' }
+      ];
+
+      var NATIONS = [
+        {
+          id: 'ukraine',
+          cardNumber: 1,
+          name: 'Ukraine and Russia',
+          region: 'Eastern Europe',
+          iso: ['804'],
+          coords: [31.2, 49.0],
+          spheres: ['Government', 'Education', 'Media'],
+          developments: [
+            '10 Dec: Ukraine, the US, Europe and NATO agreed positions for the next round of peace talks. Rubio says the war is \'not on the verge of a resolution\'.',
+            'Security guarantees and a post-war \'Ukraine Prosperity Plan\' for reconstruction are under discussion.',
+            'A Paris statement points to intensifying Russian attacks.'
+          ],
+          prayers: [
+            'Breakthrough, wisdom, and integrity in the upcoming round of peace talks.',
+            'Protection of civilians amid intensifying Russian attacks.',
+            'Just security guarantees and lasting reconstruction through the Ukraine Prosperity Plan.',
+            'Truthful reporting, protection for journalists, and restored schooling.'
+          ],
+          scriptures: 'Proverbs 21:1; 1 Timothy 2:1-2; Daniel 1:17; Ephesians 4:25'
+        },
+        {
+          id: 'israel-palestine',
+          cardNumber: 2,
+          name: 'Israel-Palestine (Gaza)',
+          region: 'Middle East',
+          iso: ['376', '275'],
+          coords: [34.5, 31.5],
+          spheres: ['Government', 'Family', 'Education', 'Media'],
+          developments: [
+            'The Oct 2025 ceasefire nominally holds, yet strikes continue: 1,727 reported killed since it began (Gaza Health Ministry, to 30 Nov).',
+            '27 Nov: two unarmed guards at an MSF clinic killed by a drone strike; at least 602 aid workers killed since Oct 2023.',
+            '295,000 households need winter shelter, but only 10% of the $283m appeal is funded; fuel at 26 health facilities could run out within a week.'
+          ],
+          prayers: [
+            'An authentic, lasting ceasefire and immediate protection for civilians.',
+            'Safety for aid workers, medical personnel, and conflict-zone journalists.',
+            'Urgent winter shelter funding for 295,000 households and fuel for 26 health facilities.',
+            'Trauma healing and restored education for displaced children and families.'
+          ],
+          scriptures: 'Psalm 68:5-6; Proverbs 21:1; John 8:32; Philippians 4:8'
+        },
+        {
+          id: 'nigeria',
+          cardNumber: 3,
+          name: 'Nigeria',
+          region: 'West Africa',
+          iso: ['566'],
+          coords: [8.68, 9.08],
+          spheres: ['Religion', 'Government', 'Family'],
+          developments: [
+            '3-6 Dec: gunmen attacked Berom villages in Plateau State: about 98 were buried, most of them Christians, and 11 are missing.',
+            '1,000+ homes, churches and food stores burned. The governor called it \'a declaration of war\'; President Tinubu ordered an investigation.',
+            'CSW is urging more troops and aid for affected communities over Christmas.'
+          ],
+          prayers: [
+            'Comfort for grieving Berom families in Plateau State and safe return of the 11 missing.',
+            'Swift deployment of security forces and humanitarian aid over Christmas.',
+            'Integrity and accountability in President Tinubu\'s ordered investigation.',
+            'Protection of churches, rural communities, and displaced families.'
+          ],
+          scriptures: 'Proverbs 21:1; Acts 4:29-31; Psalm 68:5-6'
+        },
+        {
+          id: 'sudan',
+          cardNumber: 4,
+          name: 'Sudan',
+          region: 'East Africa',
+          iso: ['729'],
+          coords: [30.2, 15.5],
+          spheres: ['Government', 'Family', 'Religion', 'Education'],
+          developments: [
+            '14 Dec: army airstrike on RSF headquarters in Nyala, Darfur; an army source says 150+ fighters were killed.',
+            'War since April 2023: tens of thousands killed and about 13 million displaced (UN).',
+            'About 100,000 recently displaced in Blue Nile State; an RSF raid on South Kordofan villages killed 14 civilians.'
+          ],
+          prayers: [
+            'An end to the civil war and protection for civilians in Darfur, Blue Nile, and South Kordofan.',
+            'Shelter, food, and healthcare for roughly 13 million displaced people.',
+            'Protection of Christian communities and religious minorities.',
+            'Reopening of safe learning spaces for children.'
+          ],
+          scriptures: 'Psalm 68:5-6; Isaiah 54:13; Matthew 16:18; Proverbs 21:1'
+        },
+        {
+          id: 'drc',
+          cardNumber: 5,
+          name: 'DR Congo (Eastern Provinces)',
+          region: 'Central Africa',
+          iso: ['180'],
+          coords: [23.6, -2.5],
+          spheres: ['Government', 'Family'],
+          developments: [
+            'Fighting continues in South Kivu (Ruzizi Plain, Bitale, Minembwe) despite the Dec 2025 Washington Peace Accords.',
+            'Burundi reportedly has ~2,400 troops on the border; Minembwe is blockaded with restricted aid access.',
+            '5 Dec: the International Contact Group urged a halt to violence, an end to drone use and Rwandan withdrawal.',
+            'Protesters in Goma and Bukavu are calling for a ceasefire.'
+          ],
+          prayers: [
+            'Honouring of the Dec 2025 Washington Peace Accords and an immediate ceasefire in South Kivu.',
+            'Lifting of the blockade on Minembwe to allow humanitarian aid through.',
+            'An end to drone strikes and regional military escalation.',
+            'Safety and peace for civilians demonstrating in Goma and Bukavu.'
+          ],
+          scriptures: '1 Timothy 2:1-2; Psalm 22:28; Psalm 68:5-6'
+        },
+        {
+          id: 'yemen',
+          cardNumber: 6,
+          name: 'Yemen',
+          region: 'Arabian Peninsula',
+          iso: ['887'],
+          coords: [48.52, 15.55],
+          spheres: ['Family', 'Government'],
+          developments: [
+            'The government-Houthi war has reignited after being largely frozen from 2022 to early 2026.',
+            '18.3 million people are acutely food insecure; the UN 2026 appeal is only 23.5% funded ($508m of $2.16bn).',
+            'WFP suspended work in Houthi-held areas after 38 staff were detained (late Aug).',
+            'Renewed fighting has displaced hundreds of thousands.'
+          ],
+          prayers: [
+            'De-escalation of the reignited government-Houthi war and renewed peace talks.',
+            'Release of the 38 detained WFP staff and safe resumption of food aid.',
+            'Closing of the UN funding gap for 18.3 million acutely food-insecure people.',
+            'Provision and protection for displaced families and children.'
+          ],
+          scriptures: 'Psalm 68:5-6; Malachi 4:6; 1 Timothy 2:1-2'
+        },
+        {
+          id: 'iran',
+          cardNumber: 7,
+          name: 'Iran (Strait of Hormuz)',
+          region: 'Middle East',
+          iso: ['364'],
+          coords: [53.69, 32.43],
+          spheres: ['Government', 'Business & Economy'],
+          developments: [
+            'After the US-Israeli attack on Iran (28 Feb), Iran closed Hormuz in March; a June deal collapsed and rival blockades continue.',
+            'IMO confirms 150+ incidents against commercial ships by 2 Dec, incl. an LNG tanker hit (3 Dec) and a tanker striking a mine (4 Dec, per IRGC).',
+            'The strait normally carries about a fifth of the world\'s oil and gas.'
+          ],
+          prayers: [
+            'De-escalation of rival blockades and a diplomatic reopening of the Strait of Hormuz.',
+            'Safety for commercial mariners and energy infrastructure.',
+            'Stability for global oil, gas, and food supply chains affecting vulnerable nations.',
+            'Wisdom, restraint, and integrity among regional and global leaders.'
+          ],
+          scriptures: 'Psalm 22:28; Proverbs 21:1; Deuteronomy 8:18; Jeremiah 29:7'
+        },
+        {
+          id: 'north-korea',
+          cardNumber: 8,
+          name: 'North Korea',
+          region: 'East Asia',
+          iso: ['408'],
+          coords: [127.51, 40.34],
+          spheres: ['Religion'],
+          developments: [
+            'Korea Future report (Oct): persecution of Christians can start in childhood, with children used as lookouts during family prayers.',
+            'Survivors describe beatings and sexual violence in detention; residents are told to surrender Bibles and report neighbours.',
+            'Lord Alton asked the UK Government for a response by 15 Dec; a 2014 UN inquiry found reasonable grounds for crimes against humanity.'
+          ],
+          prayers: [
+            'Protection, courage, and endurance for secret believers and their children.',
+            'Healing and deliverance for survivors of detention and abuse.',
+            'Principled international action following the Korea Future report and UK inquiry.',
+            'Spiritual breakthrough and religious liberty across North Korea.'
+          ],
+          scriptures: 'Matthew 16:18; Ephesians 6:18-20; Acts 4:29-31'
+        },
+        {
+          id: 'myanmar',
+          cardNumber: 9,
+          name: 'Myanmar',
+          region: 'Southeast Asia',
+          iso: ['104'],
+          coords: [95.96, 21.91],
+          spheres: ['Government', 'Family'],
+          developments: [
+            'Min Aung Hlaing became president in April after elections the UN called a sham; 55-seat by-elections are set for 4 April 2027.',
+            'Nearly 40% of the country is outside military control; the Arakan Army dominates 14 of 17 Rakhine townships.',
+            '4 million+ displaced; the World Bank sees ~1% growth and inflation near 22%.',
+            '7 Dec: China and Russia shielded Naypyidaw at the UN Security Council.'
+          ],
+          prayers: [
+            'Justice, freedom, and accountable governance for the people of Myanmar.',
+            'Shelter, food, and safety for more than 4 million displaced citizens.',
+            'Economic relief for families facing ~22% inflation and hardship.',
+            'International accountability and humanitarian access across all regions.'
+          ],
+          scriptures: '1 Timothy 2:1-2; Proverbs 21:1; Isaiah 54:13'
+        },
+        {
+          id: 'india',
+          cardNumber: 10,
+          name: 'India',
+          region: 'South Asia',
+          iso: ['356'],
+          coords: [78.96, 20.59],
+          spheres: ['Religion', 'Business & Economy', 'Government'],
+          developments: [
+            '16 Dec: India and the EU signed their free trade agreement in Brussels; European Parliament ratification is expected in 2027.',
+            'HRW (9 Dec): anti-Christian violence up ~400% from 2014 to 2025, with 416+ attacks in 2026 to September; anti-conversion laws used in 13 states.',
+            'Christian groups asked PM Modi to ensure a peaceful Christmas.'
+          ],
+          prayers: [
+            'A peaceful, safe Christmas for Christians across India.',
+            'Protection of religious freedom and justice regarding anti-conversion laws in 13 states.',
+            'Wisdom and fairness for PM Modi and national leadership.',
+            'Ethical trade and inclusive prosperity from the EU-India free trade agreement.'
+          ],
+          scriptures: 'Acts 4:29-31; Ephesians 6:18-20; Proverbs 11:1'
+        }
+      ];
+
+      /* =====================================================================
+         APPLICATION STATE
+         ===================================================================== */
+      var viewMode = 'flat';
+      var activeSphere = 'All';
+      var selectedNationId = null;
+      var autoRotate = true;
+      var isHoveringPin = false;
+      var rotateTimer = null;
+      var prayedSet = new Set();
+
+      try {
+        var saved = JSON.parse(localStorage.getItem('gpw_prayed_17dec2026') || '[]');
+        if (Array.isArray(saved)) prayedSet = new Set(saved);
+      } catch (e) {
+        prayedSet = new Set();
+      }
+
+      function savePrayed() {
+        try {
+          localStorage.setItem('gpw_prayed_17dec2026', JSON.stringify(Array.from(prayedSet)));
+        } catch (e) {}
+      }
+
+      function getNationByIso(isoId) {
+        var s = String(isoId).padStart(3, '0');
+        for (var i = 0; i < NATIONS.length; i++) {
+          if (NATIONS[i].iso.indexOf(s) !== -1) return NATIONS[i];
+        }
+        return null;
+      }
+
+      function matchesSphere(nation) {
+        return activeSphere === 'All' || nation.spheres.indexOf(activeSphere) !== -1;
+      }
+
+      /* =====================================================================
+         UI RENDERING HELPERS
+         ===================================================================== */
+      function updateProgress() {
+        var el = document.getElementById('progress-text');
+        if (el) el.textContent = prayedSet.size + ' / ' + NATIONS.length + ' Prayed';
+      }
+
+      function renderSpherePills() {
+        var container = document.getElementById('sphere-pills');
+        if (!container) return;
+        container.innerHTML = SPHERES.map(function (s) {
+          var isActive = activeSphere === s.id;
+          var cls = isActive
+            ? 'border-[#f5c84c] bg-gradient-to-r from-[#d4af37] to-[#f5c84c] text-[#160521] shadow-[0_0_12px_rgba(245,200,76,0.4)]'
+            : 'border-[#f5c84c]/30 bg-[#2b124a]/70 text-[#e7dbf7] hover:border-[#f5c84c]/70 hover:text-[#f5c84c]';
+          return '<button type="button" data-sphere="' + s.id + '" class="shrink-0 rounded-full border px-3 py-1.5 text-[11px] font-semibold transition ' + cls + '">' + s.label + '</button>';
+        }).join('');
+
+        Array.prototype.forEach.call(container.querySelectorAll('button'), function (btn) {
+          btn.addEventListener('click', function () {
+            activeSphere = btn.getAttribute('data-sphere');
+            renderSpherePills();
+            updateMapHighlights();
+          });
+        });
+      }
+
+      function renderRhythmModal() {
+        var grid = document.getElementById('rhythm-grid');
+        if (!grid) return;
+        var days = SPHERES.filter(function (s) { return Boolean(s.day); });
+        grid.innerHTML = days.map(function (s) {
+          return '<button type="button" data-sphere="' + s.id + '" class="flex items-center justify-between rounded-xl border border-[#f5c84c]/30 bg-[#290f45]/85 px-3.5 py-2.5 text-left transition hover:border-[#f5c84c] hover:bg-[#3a1761]">' +
+            '<span class="text-xs font-bold uppercase tracking-wider text-[#f5c84c]">' + s.day + '</span>' +
+            '<span class="text-xs font-medium text-[#f6f1fc]">' + s.label + '</span>' +
+            '</button>';
+        }).join('');
+
+        Array.prototype.forEach.call(grid.querySelectorAll('button'), function (btn) {
+          btn.addEventListener('click', function () {
+            activeSphere = btn.getAttribute('data-sphere');
+            renderSpherePills();
+            updateMapHighlights();
+            closeRhythmModal();
+          });
+        });
+      }
+
+      function openRhythmModal() {
+        var modal = document.getElementById('rhythm-modal');
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+
+      function closeRhythmModal() {
+        var modal = document.getElementById('rhythm-modal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+
+      function openDrawer(nationId) {
+        var nation = null;
+        for (var i = 0; i < NATIONS.length; i++) {
+          if (NATIONS[i].id === nationId) { nation = NATIONS[i]; break; }
+        }
+        if (!nation) return;
+
+        selectedNationId = nation.id;
+        var isPrayed = prayedSet.has(nation.id);
+
+        var sphereTags = nation.spheres.map(function (s) {
+          return '<span class="rounded-md border border-[#f5c84c]/35 bg-[#2d124c]/85 px-2 py-0.5 text-[10px] font-semibold text-[#efe4fa]">' + s + '</span>';
+        }).join('');
+
+        var devItems = nation.developments.map(function (d) {
+          return '<li class="flex items-start gap-2.5 rounded-xl border border-[#f5c84c]/18 bg-[#1b0830]/80 px-3 py-2">' +
+            '<span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#f5c84c]"></span>' +
+            '<span>' + d + '</span></li>';
+        }).join('');
+
+        var prayerItems = nation.prayers.map(function (p) {
+          return '<li class="flex items-start gap-2">' +
+            '<svg class="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#f5c84c]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="20 6 9 17 4 12"></polyline></svg>' +
+            '<span>' + p + '</span></li>';
+        }).join('');
+
+        var btnCls = isPrayed
+          ? 'border-[#6ee7b7]/75 bg-[#6ee7b7]/15 text-[#6ee7b7] hover:bg-[#6ee7b7]/25'
+          : 'border-[#f5c84c] bg-gradient-to-r from-[#d4af37] to-[#f5c84c] text-[#160521] shadow-[0_0_16px_rgba(245,200,76,0.35)] hover:brightness-110';
+
+        document.getElementById('drawer-content').innerHTML =
+          '<div class="flex items-start justify-between border-b border-[#f5c84c]/30 bg-gradient-to-r from-[#311254] to-[#1d0933] px-5 py-4">' +
+            '<div class="pr-3">' +
+              '<div class="flex items-center gap-2">' +
+                '<span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-br from-[#f5c84c] to-[#d4af37] text-[10px] font-extrabold text-[#160521]">' + nation.cardNumber + '</span>' +
+                '<span class="rounded-full border border-[#f5c84c]/40 bg-[#f5c84c]/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-widest text-[#f5c84c]">Card #' + nation.cardNumber + ' &bull; ' + nation.region + '</span>' +
+              '</div>' +
+              '<h2 class="font-regal mt-1.5 text-lg font-bold leading-tight text-[#f5c84c]">' + nation.name + '</h2>' +
+            '</div>' +
+            '<button id="drawer-close" type="button" aria-label="Close briefing" class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#f5c84c]/40 bg-[#1a082d] text-lg text-[#f5c84c] transition hover:bg-[#3a1761]">&times;</button>' +
+          '</div>' +
+          '<div class="gold-scroll flex-1 space-y-5 overflow-y-auto px-5 py-4">' +
+            '<div class="flex flex-wrap gap-1.5">' + sphereTags + '</div>' +
+            '<div>' +
+              '<h3 class="mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-[#f5c84c]"><span class="h-1 w-3 rounded-full bg-[#f5c84c]"></span>Key Events (17 Dec 2026)</h3>' +
+              '<ul class="space-y-2 text-xs leading-relaxed text-[#f2eafc] sm:text-[13px]">' + devItems + '</ul>' +
+            '</div>' +
+            '<div>' +
+              '<h3 class="mb-2 flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-[#f5c84c]"><span class="h-1 w-3 rounded-full bg-[#f5c84c]"></span>Prayer Points</h3>' +
+              '<ul class="space-y-1.5 text-xs leading-relaxed text-[#e9ddf7] sm:text-[13px]">' + prayerItems + '</ul>' +
+            '</div>' +
+            '<div class="rounded-xl border border-[#f5c84c]/30 bg-[#18072b]/90 px-3.5 py-2.5">' +
+              '<div class="text-[10px] font-bold uppercase tracking-widest text-[#d1bee8]">Suggested Scriptures</div>' +
+              '<div class="mt-1 text-xs font-semibold text-[#f5c84c]">' + nation.scriptures + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="border-t border-[#f5c84c]/30 bg-[#1a082e]/95 px-5 py-3.5">' +
+            '<button id="btn-mark-prayed" type="button" class="flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold uppercase tracking-wider transition ' + btnCls + '">' +
+              (isPrayed ? '&#10003; Marked as Prayed' : 'Mark as Prayed') +
+            '</button>' +
+          '</div>';
+
+        var drawer = document.getElementById('detail-drawer');
+        drawer.classList.add('open');
+        drawer.setAttribute('aria-hidden', 'false');
+
+        document.getElementById('drawer-close').addEventListener('click', closeDrawer);
+        document.getElementById('btn-mark-prayed').addEventListener('click', function () {
+          if (prayedSet.has(nation.id)) prayedSet.delete(nation.id);
+          else prayedSet.add(nation.id);
+          savePrayed();
+          updateProgress();
+          updateMapHighlights();
+          openDrawer(nation.id);
+        });
+
+        updateMapHighlights();
+        focusOnNation(nation);
+      }
+
+      function closeDrawer() {
+        selectedNationId = null;
+        var drawer = document.getElementById('detail-drawer');
+        drawer.classList.remove('open');
+        drawer.setAttribute('aria-hidden', 'true');
+        updateMapHighlights();
+      }
+
+      /* =====================================================================
+         D3.JS MAP & 3D ORTHOGRAPHIC GLOBE ENGINE
+         ===================================================================== */
+      var width = window.innerWidth || 1280;
+      var height = window.innerHeight || 720;
+      var worldCountries = null;
+      var svg = null;
+      var g = null;
+      var oceanCircle = null;
+      var graticulePath = null;
+      var landSelection = null;
+      var pinSelection = null;
+      var projection = null;
+      var pathGen = null;
+      var flatZoom = null;
+      var globeScale = Math.min(width, height) * 0.41;
+      var globeRotate = [-28, -18, 0];
+
+      var tooltip = document.getElementById('hover-tooltip');
+      var ttName = document.getElementById('tt-name');
+      var ttSpheres = document.getElementById('tt-spheres');
+
+      function showTooltip(event, nation) {
+        ttName.textContent = '#' + nation.cardNumber + ' ' + nation.name;
+        ttSpheres.textContent = nation.spheres.join(' • ');
+        tooltip.style.left = event.clientX + 'px';
+        tooltip.style.top = event.clientY + 'px';
+        tooltip.classList.remove('hidden');
+      }
+
+      function hideTooltip() {
+        tooltip.classList.add('hidden');
+      }
+
+      function buildProjection() {
+        if (viewMode === 'flat') {
+          projection = d3.geoNaturalEarth1()
+            .scale(Math.min(width / 5.4, height / 2.75))
+            .center([22, 16])
+            .translate([width / 2, height / 2]);
+        } else {
+          projection = d3.geoOrthographic()
+            .scale(globeScale)
+            .translate([width / 2, height / 2])
+            .clipAngle(90)
+            .rotate(globeRotate);
+        }
+        pathGen = d3.geoPath().projection(projection);
+      }
+
+      function isVisibleOnGlobe(coords) {
+        if (viewMode === 'flat') return true;
+        var center = projection.invert([width / 2, height / 2]);
+        if (!center) return false;
+        return d3.geoDistance(coords, center) <= Math.PI / 2 - 0.04;
+      }
+
+      function redrawGeometry() {
+        if (!worldCountries || !projection) return;
+        oceanCircle
+          .attr('cx', width / 2)
+          .attr('cy', height / 2)
+          .attr('r', viewMode === 'globe' ? globeScale : 0)
+          .style('display', viewMode === 'globe' ? 'block' : 'none');
+
+        graticulePath.attr('d', pathGen);
+        landSelection.attr('d', pathGen);
+
+        pinSelection.each(function (d) {
+          var sel = d3.select(this);
+          if (!isVisibleOnGlobe(d.coords)) {
+            sel.style('display', 'none');
+          } else {
+            var p = projection(d.coords);
+            if (p && !isNaN(p[0]) && !isNaN(p[1])) {
+              sel.style('display', 'block').attr('transform', 'translate(' + p[0] + ',' + p[1] + ')');
+            }
+          }
+        });
+      }
+
+      function updateMapHighlights() {
+        if (!landSelection || !pinSelection) return;
+        landSelection
+          .classed('dimmed', function (d) {
+            var n = getNationByIso(d.id);
+            return n ? !matchesSphere(n) : false;
+          })
+          .classed('selected', function (d) {
+            var n = getNationByIso(d.id);
+            return n ? n.id === selectedNationId : false;
+          })
+          .classed('prayed', function (d) {
+            var n = getNationByIso(d.id);
+            return n ? prayedSet.has(n.id) : false;
+          });
+
+        pinSelection
+          .classed('dimmed', function (d) { return !matchesSphere(d); })
+          .select('circle.pin-core')
+          .attr('fill', function (d) { return prayedSet.has(d.id) ? '#6ee7b7' : '#f5c84c'; })
+          .attr('stroke', function (d) { return d.id === selectedNationId ? '#ffffff' : '#160521'; });
+      }
+
+      function focusOnNation(nation) {
+        if (!projection || !svg) return;
+        if (viewMode === 'flat') {
+          var p = projection(nation.coords);
+          if (!p) return;
+          var k = 2.4;
+          var targetX = (width < 769 ? width / 2 : width * 0.42) - p[0] * k;
+          var targetY = height / 2 - p[1] * k;
+          svg.transition().duration(700).call(
+            flatZoom.transform,
+            d3.zoomIdentity.translate(targetX, targetY).scale(k)
+          );
+        } else {
+          var r = d3.interpolate(globeRotate, [-nation.coords[0], -nation.coords[1], 0]);
+          d3.transition().duration(800).tween('rotate', function () {
+            return function (t) {
+              globeRotate = r(t);
+              projection.rotate(globeRotate);
+              redrawGeometry();
+            };
+          });
+        }
+      }
+
+      function startAutoRotate() {
+        if (rotateTimer) rotateTimer.stop();
+        rotateTimer = d3.timer(function () {
+          if (viewMode === 'globe' && autoRotate && !isHoveringPin) {
+            globeRotate[0] += 0.14;
+            projection.rotate(globeRotate);
+            redrawGeometry();
+          }
+        });
+      }
+
+      function toggleAutoRotate() {
+        autoRotate = !autoRotate;
+        var label = document.getElementById('autorotate-label');
+        if (label) label.textContent = autoRotate ? 'Pause' : 'Spin';
+      }
+
+      function bindInteractions() {
+        svg.on('.zoom', null).on('.drag', null).on('wheel', null);
+        g.attr('transform', null);
+
+        if (viewMode === 'flat') {
+          flatZoom = d3.zoom()
+            .scaleExtent([1, 8])
+            .on('zoom', function (e) { g.attr('transform', e.transform); });
+          svg.call(flatZoom);
+        } else {
+          var drag = d3.drag()
+            .on('start', function () { isHoveringPin = true; })
+            .on('drag', function (event) {
+              var k = 75 / globeScale;
+              globeRotate[0] += event.dx * k;
+              globeRotate[1] = Math.max(-75, Math.min(75, globeRotate[1] - event.dy * k));
+              projection.rotate(globeRotate);
+              redrawGeometry();
+            })
+            .on('end', function () { isHoveringPin = false; });
+          svg.call(drag);
+
+          svg.on('wheel', function (event) {
+            event.preventDefault();
+            var factor = event.deltaY < 0 ? 1.12 : 0.89;
+            globeScale = Math.max(140, Math.min(Math.min(width, height) * 1.15, globeScale * factor));
+            projection.scale(globeScale);
+            redrawGeometry();
+          }, { passive: false });
+        }
+      }
+
+      function switchMode(mode) {
+        if (viewMode === mode) return;
+        viewMode = mode;
+
+        var btnFlat = document.getElementById('btn-flat-map');
+        var btnGlobe = document.getElementById('btn-globe');
+        var btnSpin = document.getElementById('btn-autorotate');
+
+        if (mode === 'flat') {
+          btnFlat.className = 'rounded-lg bg-gradient-to-r from-[#d4af37] to-[#f5c84c] px-3 py-1.5 text-[11px] font-bold text-[#160521] transition';
+          btnGlobe.className = 'rounded-lg px-3 py-1.5 text-[11px] font-semibold text-[#e7dbf7] transition hover:text-[#f5c84c]';
+          btnSpin.classList.add('hidden');
+          btnSpin.classList.remove('flex');
+        } else {
+          btnGlobe.className = 'rounded-lg bg-gradient-to-r from-[#d4af37] to-[#f5c84c] px-3 py-1.5 text-[11px] font-bold text-[#160521] transition';
+          btnFlat.className = 'rounded-lg px-3 py-1.5 text-[11px] font-semibold text-[#e7dbf7] transition hover:text-[#f5c84c]';
+          btnSpin.classList.remove('hidden');
+          btnSpin.classList.add('flex');
+        }
+
+        if (svg) {
+          buildProjection();
+          bindInteractions();
+          redrawGeometry();
+        }
+      }
+
+      async function fetchWorldAtlas() {
+        var urls = [
+          'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json',
+          'https://unpkg.com/world-atlas@2/countries-110m.json'
+        ];
+        var lastError = null;
+        for (var i = 0; i < urls.length; i++) {
+          try {
+            var res = await fetch(urls[i]);
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return await res.json();
+          } catch (err) {
+            lastError = err;
+          }
+        }
+        throw lastError || new Error('Failed to fetch world topology');
+      }
+
+      async function initMap() {
+        var overlay = document.getElementById('status-overlay');
+        var loadingBox = document.getElementById('loading-box');
+        var errorBox = document.getElementById('error-box');
+        var errorMsg = document.getElementById('error-message');
+
+        overlay.classList.remove('hidden');
+        loadingBox.classList.remove('hidden');
+        errorBox.classList.add('hidden');
+
+        try {
+          if (typeof d3 === 'undefined' || typeof topojson === 'undefined') {
+            throw new Error('D3.js or TopoJSON library failed to load from CDN.');
+          }
+
+          var topo = await fetchWorldAtlas();
+          worldCountries = topojson.feature(topo, topo.objects.countries);
+
+          width = window.innerWidth || 1280;
+          height = window.innerHeight || 720;
+          globeScale = Math.min(width, height) * 0.41;
+
+          var container = document.getElementById('map-canvas');
+          container.innerHTML = '';
+
+          svg = d3.select(container)
+            .append('svg')
+            .attr('width', width)
+            .attr('height', height)
+            .attr('viewBox', '0 0 ' + width + ' ' + height)
+            .on('click', function (event) {
+              var tag = event.target.tagName ? event.target.tagName.toLowerCase() : '';
+              if (tag === 'svg' || event.target.classList.contains('ocean-bg')) {
+                closeDrawer();
+              }
+            });
+
+          var defs = svg.append('defs');
+          var goldGrad = defs.append('linearGradient')
+            .attr('id', 'goldFill')
+            .attr('x1', '0%').attr('y1', '0%')
+            .attr('x2', '100%').attr('y2', '100%');
+          goldGrad.append('stop').attr('offset', '0%').attr('stop-color', '#f5c84c');
+          goldGrad.append('stop').attr('offset', '100%').attr('stop-color', '#d4af37');
+
+          var oceanGrad = defs.append('radialGradient')
+            .attr('id', 'oceanGrad')
+            .attr('cx', '38%').attr('cy', '32%').attr('r', '70%');
+          oceanGrad.append('stop').attr('offset', '0%').attr('stop-color', '#3e1f68');
+          oceanGrad.append('stop').attr('offset', '100%').attr('stop-color', '#210d3d');
+
+          g = svg.append('g');
+
+          oceanCircle = g.append('circle')
+            .attr('class', 'ocean-bg')
+            .attr('fill', 'url(#oceanGrad)')
+            .attr('stroke', 'rgba(245, 200, 76, 0.45)')
+            .attr('stroke-width', 1.2)
+            .style('display', 'none');
+
+          graticulePath = g.append('path')
+            .datum(d3.geoGraticule10())
+            .attr('fill', 'none')
+            .attr('stroke', 'rgba(245, 200, 76, 0.14)')
+            .attr('stroke-width', 0.55)
+            .style('pointer-events', 'none');
+
+          landSelection = g.selectAll('path.land-path')
+            .data(worldCountries.features)
+            .enter()
+            .append('path')
+            .attr('class', function (d) { return getNationByIso(d.id) ? 'land-path priority' : 'land-path'; })
+            .on('mouseenter', function (event, d) {
+              var n = getNationByIso(d.id);
+              if (n) { isHoveringPin = true; showTooltip(event, n); }
+            })
+            .on('mousemove', function (event, d) {
+              var n = getNationByIso(d.id);
+              if (n) showTooltip(event, n);
+            })
+            .on('mouseleave', function () {
+              isHoveringPin = false;
+              hideTooltip();
+            })
+            .on('click', function (event, d) {
+              var n = getNationByIso(d.id);
+              if (n) {
+                event.stopPropagation();
+                hideTooltip();
+                openDrawer(n.id);
+              } else {
+                closeDrawer();
+              }
+            });
+
+          pinSelection = g.selectAll('g.pin-group')
+            .data(NATIONS)
+            .enter()
+            .append('g')
+            .attr('class', 'pin-group')
+            .on('mouseenter', function (event, d) { isHoveringPin = true; showTooltip(event, d); })
+            .on('mousemove', function (event, d) { showTooltip(event, d); })
+            .on('mouseleave', function () { isHoveringPin = false; hideTooltip(); })
+            .on('click', function (event, d) {
+              event.stopPropagation();
+              hideTooltip();
+              openDrawer(d.id);
+            });
+
+          pinSelection.append('circle')
+            .attr('class', 'pin-pulse')
+            .attr('r', 6.5)
+            .attr('fill', 'none')
+            .attr('stroke', '#f5c84c')
+            .attr('stroke-width', 1.5);
+
+          pinSelection.append('circle')
+            .attr('class', 'pin-core')
+            .attr('r', 4.5)
+            .attr('fill', '#f5c84c')
+            .attr('stroke', '#160521')
+            .attr('stroke-width', 1.2);
+
+          buildProjection();
+          bindInteractions();
+          redrawGeometry();
+          updateMapHighlights();
+          startAutoRotate();
+
+          overlay.classList.add('hidden');
+        } catch (err) {
+          console.error('Global Prayer Watch Map Error:', err);
+          loadingBox.classList.add('hidden');
+          errorBox.classList.remove('hidden');
+          errorMsg.textContent = err && err.message
+            ? err.message + ' Please check your connection and retry.'
+            : 'Unable to load world map geometry. Please check your internet connection and try again.';
+        }
+      }
+
+      /* =====================================================================
+         BOOTSTRAP ON DOMContentLoaded
+         ===================================================================== */
+      document.addEventListener('DOMContentLoaded', function () {
+        try {
+          updateProgress();
+          renderSpherePills();
+          renderRhythmModal();
+
+          document.getElementById('btn-flat-map').addEventListener('click', function () { switchMode('flat'); });
+          document.getElementById('btn-globe').addEventListener('click', function () { switchMode('globe'); });
+          document.getElementById('btn-autorotate').addEventListener('click', toggleAutoRotate);
+          document.getElementById('btn-retry-map').addEventListener('click', initMap);
+
+          document.getElementById('btn-rhythm').addEventListener('click', openRhythmModal);
+          document.getElementById('close-rhythm').addEventListener('click', closeRhythmModal);
+          document.getElementById('rhythm-modal').addEventListener('click', function (e) {
+            if (e.target.id === 'rhythm-modal') closeRhythmModal();
+          });
+
+          document.getElementById('zoom-in').addEventListener('click', function () {
+            if (!svg) return;
+            if (viewMode === 'flat' && flatZoom) svg.transition().duration(260).call(flatZoom.scaleBy, 1.45);
+            else {
+              globeScale = Math.min(Math.min(width, height) * 1.15, globeScale * 1.25);
+              projection.scale(globeScale);
+              redrawGeometry();
+            }
+          });
+
+          document.getElementById('zoom-out').addEventListener('click', function () {
+            if (!svg) return;
+            if (viewMode === 'flat' && flatZoom) svg.transition().duration(260).call(flatZoom.scaleBy, 0.7);
+            else {
+              globeScale = Math.max(140, globeScale * 0.8);
+              projection.scale(globeScale);
+              redrawGeometry();
+            }
+          });
+
+          document.getElementById('zoom-reset').addEventListener('click', function () {
+            if (!svg) return;
+            if (viewMode === 'flat' && flatZoom) svg.transition().duration(420).call(flatZoom.transform, d3.zoomIdentity);
+            else {
+              globeScale = Math.min(width, height) * 0.41;
+              globeRotate = [-28, -18, 0];
+              projection.scale(globeScale).rotate(globeRotate);
+              redrawGeometry();
+            }
+          });
+
+          window.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+              closeDrawer();
+              closeRhythmModal();
+            }
+          });
+
+          window.addEventListener('resize', function () {
+            width = window.innerWidth || 1280;
+            height = window.innerHeight || 720;
+            if (svg) {
+              svg.attr('width', width).attr('height', height).attr('viewBox', '0 0 ' + width + ' ' + height);
+              buildProjection();
+              redrawGeometry();
+            }
+          });
+
+          initMap();
+        } catch (err) {
+          console.error('Initialization Error:', err);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
